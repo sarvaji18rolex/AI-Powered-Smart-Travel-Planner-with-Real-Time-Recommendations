@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ destination | title }} — {{ days }}-Day Itinerary | EasyTrip AI</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=DM+Sans:wght@300;400;500&display=swap');
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'DM Sans', sans-serif; background: #fff; color: #1A1612; font-size: 13px; line-height: 1.6; }
+    h1,h2,h3,h4 { font-family: 'Playfair Display', Georgia, serif; }
+
+    .pdf-header { border-bottom: 3px solid #C8602A; padding: 1.5rem 2rem 1rem; display: flex; justify-content: space-between; align-items: flex-end; }
+    .pdf-logo { font-family: 'Playfair Display', serif; font-size: 1.1rem; font-weight: 700; }
+    .pdf-logo span { color: #C8602A; }
+    .pdf-title { font-size: 1.8rem; color: #1A1612; }
+    .pdf-sub { font-size: 0.8rem; color: #8A837C; margin-top: 4px; }
+    .pdf-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 0.5rem; }
+    .meta-chip { font-size: 0.7rem; background: #F5F0E8; border-radius: 100px; padding: 3px 10px; color: #4A4440; }
+
+    .pdf-section { padding: 1rem 2rem; }
+    .pdf-section-title { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #8A837C; border-bottom: 1px solid #EAE3D6; padding-bottom: 4px; margin-bottom: 0.75rem; }
+
+    .day-block { page-break-inside: avoid; margin-bottom: 1.5rem; border: 1px solid #EAE3D6; border-radius: 8px; overflow: hidden; }
+    .day-head { background: #C8602A; color: #fff; padding: 0.6rem 1rem; display: flex; align-items: center; gap: 10px; }
+    .day-num { font-family: 'Playfair Display', serif; font-size: 1rem; font-weight: 700; }
+    .day-theme { font-size: 0.8rem; opacity: 0.9; }
+
+    .slots-table { width: 100%; border-collapse: collapse; }
+    .slots-table td { padding: 0.6rem 1rem; border-bottom: 1px solid #EAE3D6; vertical-align: top; font-size: 0.8rem; }
+    .slots-table tr:last-child td { border-bottom: none; }
+    .slot-label { font-weight: 600; color: #C8602A; width: 90px; white-space: nowrap; }
+    .slot-place { font-family: 'Playfair Display', serif; font-size: 0.85rem; color: #1A1612; }
+    .slot-activity { color: #4A4440; margin-top: 2px; }
+    .slot-tip { color: #2A6B6B; font-size: 0.75rem; margin-top: 2px; }
+
+    .restaurant-row { background: #FFF8F5; }
+    .restaurant-row td { font-size: 0.78rem; color: #4A4440; }
+
+    .tips-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tip-item { background: #F5F0E8; border-radius: 6px; padding: 0.6rem 0.75rem; font-size: 0.78rem; color: #4A4440; }
+
+    .budget-table { width: 100%; border-collapse: collapse; }
+    .budget-table th { text-align: left; font-size: 0.7rem; font-weight: 600; color: #8A837C; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.4rem 0.75rem; background: #F5F0E8; }
+    .budget-table td { padding: 0.4rem 0.75rem; font-size: 0.8rem; border-bottom: 1px solid #EAE3D6; }
+
+    .pack-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .pack-col h4 { font-size: 0.75rem; color: #1A1612; margin-bottom: 6px; }
+    .pack-col ul { list-style: none; }
+    .pack-col li { font-size: 0.75rem; color: #4A4440; padding-left: 12px; position: relative; margin-bottom: 2px; }
+    .pack-col li::before { content: "✓"; position: absolute; left: 0; color: #2A6B6B; }
+
+    .pdf-footer { border-top: 1px solid #EAE3D6; padding: 0.75rem 2rem; display: flex; justify-content: space-between; font-size: 0.7rem; color: #8A837C; margin-top: 1rem; }
+
+    @media print {
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .no-print { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="no-print" style="background:#C8602A;color:#fff;padding:12px 2rem;display:flex;justify-content:space-between;align-items:center">
+  <span style="font-size:0.9rem;font-weight:500">📄 Your itinerary is ready to save as PDF</span>
+  <button onclick="window.print()" style="background:#fff;color:#C8602A;border:none;padding:8px 20px;border-radius:100px;font-weight:600;cursor:pointer;font-size:0.85rem">Print / Save as PDF</button>
+</div>
+
+<div class="pdf-header">
+  <div>
+    <div class="pdf-logo">Easy<span>Trip</span></div>
+    <div class="pdf-title">{{ destination | title }}</div>
+    <div class="pdf-sub">{{ days }}-day itinerary{% if start_date %} · Starting {{ start_date }}{% endif %}</div>
+    <div class="pdf-meta">
+      {% if budget %}<span class="meta-chip">{% if budget=='low' %}💰 Budget{% elif budget=='medium' %}💳 Mid-range{% elif budget=='high' %}✨ Premium{% else %}🏆 Luxury{% endif %}</span>{% endif %}
+      {% if travel_style %}<span class="meta-chip">{{ travel_style | capitalize }}</span>{% endif %}
+      {% if group_type %}<span class="meta-chip">{{ group_type | capitalize }}</span>{% endif %}
+      {% for i in interests %}<span class="meta-chip">{{ i | capitalize }}</span>{% endfor %}
+    </div>
+  </div>
+  <div style="text-align:right;font-size:0.75rem;color:#8A837C">Generated by EasyTrip AI<br>{{ now }}</div>
+</div>
+
+{% if destination_tips %}
+<div class="pdf-section">
+  <div class="pdf-section-title">📌 Destination Tips</div>
+  <div class="tips-grid">
+    {% for tip in destination_tips %}
+    <div class="tip-item">{{ tip }}</div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="pdf-section">
+  <div class="pdf-section-title">🗓️ Day-by-Day Itinerary</div>
+  {% for day in itinerary %}
+  <div class="day-block">
+    <div class="day-head">
+      <div class="day-num">Day {{ day.day }}</div>
+      <div class="day-theme">{{ day.theme }}</div>
+    </div>
+    <table class="slots-table">
+      {% for slot, icon in [('morning','🌅 Morning'),('afternoon','☀️ Afternoon'),('evening','🌃 Evening')] %}
+      {% set s = day[slot] %}
+      <tr>
+        <td class="slot-label">{{ icon }}</td>
+        <td>
+          <div class="slot-place">{{ s.place }}</div>
+          <div class="slot-activity">{{ s.activity }}</div>
+          {% if s.tip %}<div class="slot-tip">💡 {{ s.tip }}</div>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      {% if day.restaurant and day.restaurant.name %}
+      <tr class="restaurant-row">
+        <td class="slot-label" style="color:#4A4440">🍽️ Dinner</td>
+        <td>
+          <strong>{{ day.restaurant.name }}</strong>
+          <span style="background:#F0D4C2;color:#9E4A1E;padding:1px 6px;border-radius:100px;font-size:0.7rem;margin-left:4px">{{ day.restaurant.price_range }}</span>
+          · {{ day.restaurant.cuisine }}<br>
+          {{ day.restaurant.why }}
+        </td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+  {% endfor %}
+</div>
+
+{% if budget_breakdown %}
+<div class="pdf-section">
+  <div class="pdf-section-title">💰 Estimated Budget</div>
+  <table class="budget-table">
+    <tr>{% for k in budget_breakdown.keys() %}<th>{{ k | replace('_',' ') | title }}</th>{% endfor %}</tr>
+    <tr>{% for v in budget_breakdown.values() %}<td>{{ v }}</td>{% endfor %}</tr>
+  </table>
+</div>
+{% endif %}
+
+{% if packing_list %}
+<div class="pdf-section">
+  <div class="pdf-section-title">🎒 Packing List</div>
+  <div class="pack-grid">
+    {% for cat, items in packing_list.items() %}
+    <div class="pack-col">
+      <h4>{{ cat | capitalize }}</h4>
+      <ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="pdf-footer">
+  <span>EasyTrip AI — easytrip.ai</span>
+  <span>Powered by Gemini AI · Wikipedia · OpenStreetMap</span>
+</div>
+
+</body>
+</html>

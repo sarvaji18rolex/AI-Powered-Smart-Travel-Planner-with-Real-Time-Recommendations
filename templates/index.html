@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EasyTrip AI — Plan Smart, Travel Better</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="nav">
+  <div class="nav-logo">Easy<span>Trip</span></div>
+  <div class="nav-links">
+    <a href="#how">How it works</a>
+    <a href="/plan">Plan a trip</a>
+    {% if current_user.is_authenticated %}
+    <a href="/dashboard" class="nav-dashboard">My Trips</a>
+    <a href="/logout" class="nav-logout">Log out</a>
+    {% else %}
+    <a href="/login">Login</a>
+    <a href="/signup" class="btn-nav-signup">Sign up free</a>
+    {% endif %}
+  </div>
+  <button class="dark-toggle" id="darkToggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+    <span class="toggle-icon">🌙</span>
+  </button>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-left">
+    <div class="hero-tag">✦ AI-powered trip planning</div>
+    <h1 class="hero-title">
+      Your next trip,<br>
+      planned in <em>seconds</em>
+    </h1>
+    <p class="hero-sub">
+      Tell us where you want to go, your budget, and what excites you.
+      We'll build a complete day-by-day itinerary tailored just for you.
+    </p>
+    <div class="hero-cta">
+      <a href="/plan" class="btn-primary">
+        Start planning
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </a>
+      <a href="#how" class="btn-secondary">See how it works</a>
+    </div>
+    <div class="hero-stats">
+      <div><span class="stat-num">500+</span><span class="stat-lbl">Destinations</span></div>
+      <div><span class="stat-num">10K+</span><span class="stat-lbl">Trips planned</span></div>
+      <div><span class="stat-num">Free</span><span class="stat-lbl">Always</span></div>
+    </div>
+  </div>
+
+  <div class="hero-right">
+    <img src="https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?w=900&q=80"
+         alt="Scenic travel destination" onerror="this.style.display='none'">
+    <div class="hero-overlay"></div>
+    <div class="hero-card">
+      <div class="hero-card-icon">🗺️</div>
+      <div class="hero-card-text">
+        <strong>Paris — 5 Day Itinerary</strong>
+        <span>Culture · Food · Art · Budget: Medium</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section class="features" id="how">
+  <div class="feature-item"><div class="feature-icon">📍</div><div class="feature-title">Real Places</div><p class="feature-desc">Actual attractions from Wikipedia & OpenStreetMap — no made-up spots.</p></div>
+  <div class="feature-item"><div class="feature-icon">🗓️</div><div class="feature-title">Day-by-Day</div><p class="feature-desc">Morning, afternoon & evening planned intelligently for every day.</p></div>
+  <div class="feature-item"><div class="feature-icon">🌤️</div><div class="feature-title">Live Weather</div><p class="feature-desc">Real 7-day forecast for your destination pulled from OpenWeatherMap.</p></div>
+  <div class="feature-item"><div class="feature-icon">💱</div><div class="feature-title">Currency Tool</div><p class="feature-desc">Convert your daily budget estimate to any major currency instantly.</p></div>
+  <div class="feature-item"><div class="feature-icon">🍽️</div><div class="feature-title">Real Restaurants</div><p class="feature-desc">Nearby restaurants pulled from OpenStreetMap for each area you visit.</p></div>
+  <div class="feature-item"><div class="feature-icon">💾</div><div class="feature-title">Save Trips</div><p class="feature-desc">Create an account to save, revisit, and export all your itineraries.</p></div>
+  <div class="feature-item"><div class="feature-icon">🔄</div><div class="feature-title">Regenerate Slots</div><p class="feature-desc">Don't like one activity? Thumbs-down it and get a fresh suggestion.</p></div>
+  <div class="feature-item"><div class="feature-icon">📄</div><div class="feature-title">PDF Export</div><p class="feature-desc">Download your itinerary as a beautiful, print-ready PDF in one click.</p></div>
+</section>
+
+<!-- FOOTER -->
+<footer class="footer">
+  <div class="footer-logo">Easy<span>Trip</span></div>
+  <div>Built with Flask · Gemini AI · Wikipedia · OpenStreetMap</div>
+</footer>
+
+<script src="/static/js/theme.js"></script>
+</body>
+</html>

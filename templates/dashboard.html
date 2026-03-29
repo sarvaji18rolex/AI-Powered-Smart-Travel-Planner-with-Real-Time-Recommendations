@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Trips — EasyTrip AI</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <a href="/" class="nav-logo">Easy<span>Trip</span></a>
+  <div class="nav-links">
+    <a href="/plan">Plan a trip</a>
+    <a href="/dashboard" class="nav-dashboard">My Trips</a>
+    <a href="/logout" class="nav-logout">Log out</a>
+  </div>
+  <button class="dark-toggle" id="darkToggle" aria-label="Toggle dark mode">
+    <span class="toggle-icon">🌙</span>
+  </button>
+</nav>
+
+<div class="plan-wrapper">
+  <div class="plan-header">
+    <h1>My Saved Trips</h1>
+    <p>Welcome back, <strong>{{ current_user.username }}</strong>! Here are all your itineraries.</p>
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+      <div class="flash-msg flash-{{ cat }}" style="margin-bottom:1rem">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  {% if trips %}
+  <div class="saved-trips-grid">
+    {% for trip in trips %}
+    <div class="saved-trip-card">
+      <div class="saved-trip-header">
+        <div class="saved-trip-dest">{{ trip.destination | title }}</div>
+        <div class="saved-trip-days">{{ trip.days }} day{{ 's' if trip.days > 1 else '' }}</div>
+      </div>
+      <div class="saved-trip-meta">
+        <span class="meta-tag">
+          {% if trip.budget=='low' %}💰 Budget{% elif trip.budget=='medium' %}💳 Mid-range{% elif trip.budget=='high' %}✨ Premium{% else %}🏆 Luxury{% endif %}
+        </span>
+        <span class="meta-tag">
+          {% if trip.group_type=='solo' %}🧍 Solo{% elif trip.group_type=='couple' %}👫 Couple{% elif trip.group_type=='friends' %}👥 Friends{% elif trip.group_type=='family' %}👨‍👩‍👧 Family{% else %}💼 Business{% endif %}
+        </span>
+        {% if trip.start_date %}<span class="meta-tag">📅 {{ trip.start_date }}</span>{% endif %}
+      </div>
+      <div class="saved-trip-date">Saved {{ trip.created_at.strftime('%b %d, %Y') }}</div>
+      <div class="saved-trip-actions">
+        <a href="/trip/{{ trip.id }}" class="btn-view-trip">View itinerary →</a>
+        <form method="POST" action="/delete-trip/{{ trip.id }}" style="display:inline"
+              onsubmit="return confirm('Delete this trip?')">
+          <button type="submit" class="btn-delete-trip">🗑</button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-trips">
+    <div class="empty-icon">🧭</div>
+    <h2>No trips saved yet</h2>
+    <p>Plan your first trip and save it to see it here.</p>
+    <a href="/plan" class="btn-primary">Plan a trip</a>
+  </div>
+  {% endif %}
+</div>
+
+<footer class="footer">
+  <div class="footer-logo">Easy<span>Trip</span></div>
+  <div>Powered by Gemini AI · Wikipedia · OpenStreetMap</div>
+</footer>
+
+<script src="/static/js/theme.js"></script>
+</body>
+</html>

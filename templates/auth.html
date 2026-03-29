@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% if mode == 'signup' %}Sign Up{% else %}Login{% endif %} — EasyTrip AI</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <a href="/" class="nav-logo">Easy<span>Trip</span></a>
+  <div class="nav-links">
+    <a href="/">Home</a>
+    <a href="/plan">Plan a trip</a>
+  </div>
+  <button class="dark-toggle" id="darkToggle" aria-label="Toggle dark mode">
+    <span class="toggle-icon">🌙</span>
+  </button>
+</nav>
+
+<div class="auth-wrapper">
+  <div class="auth-card">
+    <div class="auth-logo">Easy<span>Trip</span></div>
+    <h1 class="auth-title">{% if mode == 'signup' %}Create your account{% else %}Welcome back{% endif %}</h1>
+    <p class="auth-sub">{% if mode == 'signup' %}Save trips, regenerate slots, export PDFs.{% else %}Login to access your saved itineraries.{% endif %}</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for cat, msg in messages %}
+        <div class="flash-msg flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <form method="POST" class="auth-form">
+      {% if mode == 'signup' %}
+      <div class="form-group">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" placeholder="travelexplorer" required>
+      </div>
+      {% endif %}
+      <div class="form-group">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" placeholder="you@example.com" required>
+      </div>
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" placeholder="••••••••" required minlength="6">
+      </div>
+      <button type="submit" class="btn-generate" style="width:100%;justify-content:center;margin-top:0.5rem">
+        {% if mode == 'signup' %}Create account{% else %}Sign in{% endif %}
+      </button>
+    </form>
+
+    <div class="auth-switch">
+      {% if mode == 'signup' %}
+        Already have an account? <a href="/login">Sign in</a>
+      {% else %}
+        No account yet? <a href="/signup">Sign up free</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/theme.js"></script>
+</body>
+</html>

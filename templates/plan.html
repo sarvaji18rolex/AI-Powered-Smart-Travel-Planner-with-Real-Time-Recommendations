@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Plan Your Trip — EasyTrip AI</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="nav">
+  <a href="/" class="nav-logo">Easy<span>Trip</span></a>
+  <div class="nav-links">
+    <a href="/">Home</a>
+    <a href="/plan">Plan a trip</a>
+    {% if current_user.is_authenticated %}
+    <a href="/dashboard">My Trips</a>
+    <a href="/logout">Log out</a>
+    {% else %}
+    <a href="/login">Login</a>
+    <a href="/signup" class="btn-nav-signup">Sign up</a>
+    {% endif %}
+  </div>
+  <button class="dark-toggle" id="darkToggle" aria-label="Toggle dark mode">
+    <span class="toggle-icon">🌙</span>
+  </button>
+</nav>
+
+<!-- LOADING OVERLAY -->
+<div class="loading-overlay" id="loading">
+  <div class="loading-box">
+    <div class="loading-spinner"></div>
+    <div class="loading-title">Building your itinerary…</div>
+    <div class="loading-sub" id="loading-sub">Asking Gemini AI for the perfect plan</div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="plan-wrapper">
+
+  <div class="plan-header">
+    <h1>Plan Your Trip</h1>
+    <p>Fill in your preferences and Gemini AI will craft a personalised itinerary for you.</p>
+  </div>
+
+  {% if not ai_key_set %}
+  <div class="api-banner">
+    <span class="api-banner-icon">⚡</span>
+    <div>
+      <strong>Add your Gemini API key</strong> to unlock AI-generated descriptions, restaurant picks, tips, budget breakdown &amp; packing list.
+      Get a free key at <a href="https://aistudio.google.com/app/apikey" target="_blank">aistudio.google.com</a> — then set <code>GEMINI_API_KEY</code> in <code>app.py</code>.
+    </div>
+  </div>
+  {% endif %}
+
+  {% if error %}
+  <div class="error-box">⚠️ {{ error }}</div>
+  {% endif %}
+
+  <!-- ═══ FORM ═══ -->
+  <form method="POST" id="plan-form" onsubmit="showLoading()">
+    <div class="form-card">
+
+      <div class="form-section-title">Destination &amp; dates</div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label for="destination">Where to?</label>
+          <input type="text" id="destination" name="destination"
+            placeholder="e.g. Paris, Tokyo, Bali…"
+            value="{{ request.form.get('destination', '') }}" required>
+        </div>
+        <div class="form-group">
+          <label for="start_date">Start date</label>
+          <input type="date" id="start_date" name="start_date"
+            value="{{ request.form.get('start_date', '') }}">
+        </div>
+      </div>
+
+      <div class="form-grid-3">
+        <div class="form-group">
+          <label for="days">Number of days</label>
+          <div class="select-wrap">
+            <select id="days" name="days">
+              {% for d in range(1, 15) %}
+              <option value="{{ d }}" {% if request.form.get('days', '3')|int == d %}selected{% endif %}>
+                {{ d }} day{{ 's' if d > 1 else '' }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="budget">Budget</label>
+          <div class="select-wrap">
+            <select id="budget" name="budget">
+              <option value="low"    {% if request.form.get('budget') == 'low'    %}selected{% endif %}>💰 Budget</option>
+              <option value="medium" {% if request.form.get('budget','medium') == 'medium' %}selected{% endif %}>💳 Mid-range</option>
+              <option value="high"   {% if request.form.get('budget') == 'high'   %}selected{% endif %}>✨ Premium</option>
+              <option value="luxury" {% if request.form.get('budget') == 'luxury' %}selected{% endif %}>🏆 Luxury</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="accommodation">Stay</label>
+          <div class="select-wrap">
+            <select id="accommodation" name="accommodation">
+              <option value="hostel" {% if request.form.get('accommodation') == 'hostel' %}selected{% endif %}>🛏️ Hostel</option>
+              <option value="hotel"  {% if request.form.get('accommodation','hotel') == 'hotel'  %}selected{% endif %}>🏨 Hotel</option>
+              <option value="airbnb" {% if request.form.get('accommodation') == 'airbnb' %}selected{% endif %}>🏠 Airbnb</option>
+              <option value="resort" {% if request.form.get('accommodation') == 'resort' %}selected{% endif %}>🌴 Resort</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-grid-2" style="margin-top:0">
+        <div class="form-group">
+          <label for="user_currency">Your currency (for converter)</label>
+          <div class="select-wrap">
+            <select id="user_currency" name="user_currency">
+              {% for cur in ['USD','EUR','GBP','INR','JPY','AUD','CAD','SGD','AED','THB'] %}
+              <option value="{{ cur }}" {% if request.form.get('user_currency','USD') == cur %}selected{% endif %}>{{ cur }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-section-title" style="margin-top:1.5rem">Travel style</div>
+      <div class="pill-group">
+        {% for val, lbl in [('relaxed','🌿 Relaxed'),('balanced','⚖️ Balanced'),('packed','⚡ Action-packed'),('spontaneous','🎲 Spontaneous')] %}
+        <div class="pill-option">
+          <input type="radio" name="travel_style" id="style_{{ val }}" value="{{ val }}"
+            {% if request.form.get('travel_style','balanced') == val %}checked{% endif %}>
+          <label for="style_{{ val }}">{{ lbl }}</label>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="form-section-title">Who's travelling?</div>
+      <div class="pill-group">
+        {% for val, lbl in [('solo','🧍 Solo'),('couple','👫 Couple'),('friends','👥 Friends'),('family','👨‍👩‍👧 Family'),('business','💼 Business')] %}
+        <div class="pill-option">
+          <input type="radio" name="group_type" id="group_{{ val }}" value="{{ val }}"
+            {% if request.form.get('group_type','solo') == val %}checked{% endif %}>
+          <label for="group_{{ val }}">{{ lbl }}</label>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="form-section-title">What excites you?</div>
+      <div class="interests-grid">
+        {% for val, icon, lbl in [
+          ('culture','🏛️','Culture'),('food','🍜','Food'),
+          ('adventure','🧗','Adventure'),('nature','🌿','Nature'),
+          ('history','📜','History'),('photography','📷','Photography'),
+          ('shopping','🛍️','Shopping'),('nightlife','🎶','Nightlife')
+        ] %}
+        <div class="interest-chip">
+          <input type="checkbox" name="interests" id="int_{{ val }}" value="{{ val }}"
+            {% if val in request.form.getlist('interests') %}checked{% endif %}>
+          <label for="int_{{ val }}">
+            <span class="chip-icon">{{ icon }}</span>
+            <span class="chip-text">{{ lbl }}</span>
+          </label>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="form-footer">
+        <button type="submit" class="btn-generate">
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M9 2v4M9 12v4M2 9h4M12 9h4M4.2 4.2l2.8 2.8M11 11l2.8 2.8M4.2 13.8l2.8-2.8M11 7l2.8-2.8"/>
+          </svg>
+          Generate with Gemini AI
+        </button>
+      </div>
+    </div>
+  </form>
+
+  <!-- ═══ RESULTS ═══ -->
+  {% if itinerary %}
+
+  <!-- HIDDEN DATA for JS -->
+  <div id="trip-data"
+    data-destination="{{ destination | e }}"
+    data-days="{{ days }}"
+    data-budget="{{ budget }}"
+    data-travel-style="{{ travel_style }}"
+    data-group-type="{{ group_type }}"
+    data-interests="{{ interests | join(',') }}"
+    data-start-date="{{ start_date }}"
+    data-accommodation="{{ accommodation }}"
+    data-itinerary="{{ itinerary | tojson | e }}"
+    data-extras="{{ {'destination_tips': destination_tips, 'warnings': warnings, 'budget_breakdown': budget_breakdown, 'packing_list': packing_list} | tojson | e }}"
+    style="display:none">
+  </div>
+
+  <!-- AI / FALLBACK BADGE -->
+  {% if ai_powered %}
+  <div class="ai-badge">
+    <span class="ai-dot"></span>
+    Generated by Gemini 1.5 Flash — descriptions, tips, restaurant &amp; packing list are AI-crafted
+  </div>
+  {% else %}
+  <div class="ai-badge ai-badge-fallback">
+    <span>⚠️</span>
+    Running in fallback mode — add your Gemini API key for rich AI content
+  </div>
+  {% endif %}
+
+  <!-- RESULT HEADER -->
+  <div class="result-header">
+    <div>
+      <h2 class="result-title">{{ destination | title }} <span>— {{ days }}-day plan</span></h2>
+      <div class="result-meta">
+        {% if budget %}<span class="meta-tag">{% if budget=='low' %}💰 Budget{% elif budget=='medium' %}💳 Mid-range{% elif budget=='high' %}✨ Premium{% else %}🏆 Luxury{% endif %}</span>{% endif %}
+        {% if travel_style %}<span class="meta-tag">{% if travel_style=='relaxed' %}🌿 Relaxed{% elif travel_style=='balanced' %}⚖️ Balanced{% elif travel_style=='packed' %}⚡ Action-packed{% else %}🎲 Spontaneous{% endif %}</span>{% endif %}
+        {% if group_type %}<span class="meta-tag">{% if group_type=='solo' %}🧍 Solo{% elif group_type=='couple' %}👫 Couple{% elif group_type=='friends' %}👥 Friends{% elif group_type=='family' %}👨‍👩‍👧 Family{% else %}💼 Business{% endif %}</span>{% endif %}
+        {% for i in interests %}<span class="meta-tag">{{ i | capitalize }}</span>{% endfor %}
+        {% if start_date %}<span class="meta-tag">📅 {{ start_date }}</span>{% endif %}
+      </div>
+    </div>
+    <div class="result-actions">
+      <button class="btn-action" onclick="exportPDF()" title="Export PDF">
+        📄 Export PDF
+      </button>
+      {% if current_user.is_authenticated %}
+      <button class="btn-action btn-save" id="saveBtn" onclick="saveTrip()" title="Save trip">
+        {% if saved_trip_id %}💾 Saved{% else %}💾 Save Trip{% endif %}
+      </button>
+      {% else %}
+      <a href="/login" class="btn-action" title="Login to save">🔐 Save Trip</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- ── WEATHER WIDGET ── -->
+  {% if weather %}
+  <div class="weather-widget">
+    <div class="weather-header">
+      <span class="weather-city">🌤️ Weather in {{ weather.city }}</span>
+      {% if start_date %}<span class="weather-note">Forecast for your travel dates</span>{% endif %}
+    </div>
+    <div class="weather-forecasts">
+      {% for f in weather.forecasts %}
+      <div class="weather-day">
+        <div class="weather-date">{{ f.date[5:] | replace('-','/') }}</div>
+        <img class="weather-icon" src="https://openweathermap.org/img/wn/{{ f.icon }}.png" alt="{{ f.description }}" onerror="this.style.display='none'">
+        <div class="weather-temp">{{ f.temp_max }}° / {{ f.temp_min }}°</div>
+        <div class="weather-desc">{{ f.description }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <div class="weather-widget weather-placeholder">
+    <span>🌤️ <strong>Weather widget</strong> — Add <code>OPENWEATHER_API_KEY</code> to <code>app.py</code> for live forecasts. Free at <a href="https://openweathermap.org/api" target="_blank">openweathermap.org</a></span>
+  </div>
+  {% endif %}
+
+  <!-- ── FLIGHT & HOTEL COST ESTIMATOR ── -->
+  {% if cost_estimate %}
+  <div class="cost-estimator">
+    <div class="cost-header">
+      <h3 class="cost-title">✈️ Flight &amp; Stay Cost Estimator</h3>
+      <span class="cost-tier-badge">{{ cost_estimate.tier }}</span>
+    </div>
+    <div class="cost-grid">
+      <div class="cost-item">
+        <div class="cost-icon">✈️</div>
+        <div class="cost-label">Return Flight</div>
+        <div class="cost-val">${{ cost_estimate.flight }}</div>
+      </div>
+      <div class="cost-item">
+        <div class="cost-icon">🏨</div>
+        <div class="cost-label">Hotel / Night</div>
+        <div class="cost-val">${{ cost_estimate.hotel_night }}</div>
+      </div>
+      <div class="cost-item">
+        <div class="cost-icon">🍽️</div>
+        <div class="cost-label">Meals / Day</div>
+        <div class="cost-val">${{ cost_estimate.meals_day }}</div>
+      </div>
+      <div class="cost-item">
+        <div class="cost-icon">🚌</div>
+        <div class="cost-label">Transport / Day</div>
+        <div class="cost-val">${{ cost_estimate.transport_day }}</div>
+      </div>
+      <div class="cost-item">
+        <div class="cost-icon">🎟️</div>
+        <div class="cost-label">Activities / Day</div>
+        <div class="cost-val">${{ cost_estimate.activities_day }}</div>
+      </div>
+      <div class="cost-item cost-item-total">
+        <div class="cost-icon">🧮</div>
+        <div class="cost-label">Est. Total ({{ cost_estimate.days }} days)</div>
+        <div class="cost-val" id="totalCostUSD">Calculating…</div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- ── CURRENCY CONVERTER ── -->
+  <div class="currency-converter">
+    <div class="currency-header">
+      <h3 class="currency-title">💱 Currency Converter</h3>
+      <span class="currency-note">Daily budget in your local currency</span>
+    </div>
+    <div class="currency-body">
+      <div class="currency-input-row">
+        <input type="number" id="usdAmount" class="currency-input" value="100" min="0" step="1">
+        <span class="currency-base-label">USD</span>
+      </div>
+      <div class="currency-grid" id="currencyGrid">
+        <div class="currency-loading">Loading rates…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── WARNINGS ── -->
+  {% if warnings %}
+  <div class="ai-warnings">
+    <div class="ai-section-label">⚠️ Good to know</div>
+    <ul class="warnings-list">
+      {% for w in warnings %}<li>{{ w }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <!-- ── DESTINATION TIPS ── -->
+  {% if destination_tips %}
+  <div class="ai-tips-grid">
+    {% for tip in destination_tips %}
+    <div class="ai-tip-card">
+      <span class="tip-num">{{ loop.index }}</span>
+      <p>{{ tip }}</p>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- MAP -->
+  <div id="map"></div>
+
+  <!-- ── ITINERARY DAYS ── -->
+  {% for day in itinerary %}
+  <div class="day-section" id="day-{{ day.day }}">
+    <div class="day-label">
+      <div class="day-number">{{ day.day }}</div>
+      <div>
+        <div class="day-title-text">Day {{ day.day }}</div>
+        <div class="day-sub">{{ day.theme }}</div>
+      </div>
+    </div>
+
+    <div class="slots-grid">
+      {% for slot, badge in [('morning','🌅 Morning'),('afternoon','☀️ Afternoon'),('evening','🌃 Evening')] %}
+      {% set s = day[slot] %}
+      <div class="slot-card" id="slot-{{ day.day }}-{{ slot }}">
+        <div class="slot-img-wrap">
+          <img src="{{ s.image }}"
+               alt="{{ s.place }}"
+               onerror="this.src='https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?w=600&q=70'">
+          <span class="slot-time-badge">{{ badge }}</span>
+        </div>
+        <div class="slot-body">
+          <div class="slot-place-name">{{ s.place }}</div>
+          <div class="slot-desc">{{ s.activity }}</div>
+          {% if s.tip %}
+          <div class="slot-tip">💡 {{ s.tip }}</div>
+          {% endif %}
+          <!-- Regenerate button -->
+          <button class="btn-regen"
+            onclick="regenSlot({{ day.day }}, '{{ slot }}', this)"
+            title="Get a different suggestion for this slot">
+            👎 Try something else
+          </button>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- AI Restaurant -->
+    {% if day.restaurant and day.restaurant.name %}
+    <div class="restaurant-card">
+      <div class="restaurant-icon">🍽️</div>
+      <div class="restaurant-info">
+        <div class="restaurant-name">{{ day.restaurant.name }}
+          <span class="restaurant-price">{{ day.restaurant.price_range }}</span>
+          <span class="restaurant-cuisine">{{ day.restaurant.cuisine }}</span>
+        </div>
+        <div class="restaurant-why">{{ day.restaurant.why }}</div>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Nearby Restaurants from OSM -->
+    {% if day.nearby_restaurants %}
+    <div class="nearby-restaurants">
+      <div class="nearby-label">📍 Nearby restaurants (via OpenStreetMap)</div>
+      <div class="nearby-grid">
+        {% for r in day.nearby_restaurants %}
+        <div class="nearby-item">
+          <div class="nearby-name">{{ r.name }}</div>
+          {% if r.cuisine and r.cuisine != 'local' %}
+          <div class="nearby-cuisine">{{ r.cuisine | capitalize }}</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+  </div>
+  {% endfor %}
+
+  <!-- ── AI BUDGET BREAKDOWN ── -->
+  {% if budget_breakdown %}
+  <div class="ai-extras-section">
+    <h3 class="ai-extras-title">💰 AI-Estimated Budget Breakdown</h3>
+    <div class="budget-grid">
+      {% for key, val in budget_breakdown.items() %}
+      <div class="budget-item">
+        <div class="budget-label">{{ key | replace('_', ' ') | title }}</div>
+        <div class="budget-val">{{ val }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- ── PACKING LIST ── -->
+  {% if packing_list %}
+  <div class="ai-extras-section">
+    <h3 class="ai-extras-title">🎒 Packing List</h3>
+    <div class="packing-grid">
+      {% for category, items in packing_list.items() %}
+      <div class="packing-category">
+        <div class="packing-cat-title">
+          {% if category == 'essentials' %}🗂️{% elif category == 'clothing' %}👕{% elif category == 'tech' %}📱{% else %}💊{% endif %}
+          {{ category | capitalize }}
+        </div>
+        <ul class="packing-items">
+          {% for item in items %}<li>{{ item }}</li>{% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- SAVE SUCCESS TOAST -->
+  <div class="toast" id="saveToast"></div>
+
+  {% endif %}
+</div>
+
+<!-- FOOTER -->
+<footer class="footer">
+  <div class="footer-logo">Easy<span>Trip</span></div>
+  <div>Powered by Gemini AI · Wikipedia · OpenStreetMap</div>
+</footer>
+
+<!-- LEAFLET -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/static/js/theme.js"></script>
+
+<!-- =====================================================
+     REPLACE the entire <script>...</script> block at the
+     bottom of plan.html with this
+===================================================== -->
+<script>
+/* ── Loading overlay ────────────────────────────── */
+function showLoading() {
+  var ov = document.getElementById('loading');
+  if (ov) ov.classList.add('active');
+  var msgs = [
+    'Asking Gemini AI for the perfect plan…',
+    'Finding real coordinates on the map…',
+    'Pulling place images from Wikipedia…',
+    'Fetching nearby restaurants…',
+    'Almost ready — building your itinerary…'
+  ];
+  var i = 0, sub = document.getElementById('loading-sub');
+  if (sub) setInterval(function(){ i=(i+1)%msgs.length; sub.textContent=msgs[i]; }, 2200);
+}
+
+/* ── Only runs when results are present ─────────── */
+{% if itinerary %}
+
+/* ── Read trip data from hidden div ─────────────── */
+var TRIP = (function(){
+  var el = document.getElementById('trip-data');
+  if (!el) return {};
+  return {
+    destination:   el.dataset.destination,
+    days:          parseInt(el.dataset.days) || 1,
+    budget:        el.dataset.budget || 'medium',
+    travel_style:  el.dataset.travelStyle || 'balanced',
+    group_type:    el.dataset.groupType || 'solo',
+    interests:     el.dataset.interests ? el.dataset.interests.split(',').filter(Boolean) : [],
+    start_date:    el.dataset.startDate || '',
+    accommodation: el.dataset.accommodation || 'hotel',
+    itinerary:     JSON.parse(el.dataset.itinerary || '[]'),
+    extras:        JSON.parse(el.dataset.extras || '{}'),
+  };
+})();
+
+/* ── MAP (Leaflet) ───────────────────────────────
+   Key fix: call map.invalidateSize() after a short
+   delay so Leaflet measures the div correctly.      */
+function initMap() {
+  var mapEl = document.getElementById('map');
+  if (!mapEl || typeof L === 'undefined') {
+    /* Leaflet not loaded yet — retry once */
+    setTimeout(initMap, 300);
+    return;
+  }
+
+  /* Guarantee the div has height before Leaflet measures it */
+  mapEl.style.height = '380px';
+
+  var map = L.map('map', { scrollWheelZoom: false });
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 18
+  }).addTo(map);
+
+  var bounds = [];
+
+  {% for day in itinerary %}
+    {% for slot in ['morning','afternoon','evening'] %}
+      {% set pt = day[slot] %}
+      {% if pt.lat is not none and pt.lon is not none %}
+      (function(){
+        var lat = {{ pt.lat | float }};
+        var lon = {{ pt.lon | float }};
+        if (!isFinite(lat) || !isFinite(lon)) return;
+        var colors = { morning:'#C8602A', afternoon:'#2A6B6B', evening:'#4A4440' };
+        var color  = colors['{{ slot }}'] || '#C8602A';
+        var icon   = L.divIcon({
+          className: '',
+          html: '<div style="width:30px;height:30px;background:'+color+';border:2.5px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3)">{{ day.day }}</div>',
+          iconSize: [30,30], iconAnchor: [15,15], popupAnchor: [0,-15]
+        });
+        L.marker([lat, lon], { icon: icon })
+          .addTo(map)
+          .bindPopup('<strong>Day {{ day.day }} &mdash; {{ slot|capitalize }}</strong><br>{{ pt.place | e }}');
+        bounds.push([lat, lon]);
+      })();
+      {% endif %}
+    {% endfor %}
+  {% endfor %}
+
+  if (bounds.length > 0) {
+    map.fitBounds(bounds, { padding: [40, 40] });
+  } else {
+    map.setView([20, 78], 4);
+  }
+
+  /* Critical: force Leaflet to recalculate tile layout */
+  setTimeout(function(){ map.invalidateSize(); }, 250);
+}
+
+/* ── Slot Regeneration ───────────────────────────── */
+function regenSlot(dayNum, slot, btn) {
+  var card = document.getElementById('slot-' + dayNum + '-' + slot);
+  if (!card) return;
+  btn.disabled    = true;
+  btn.textContent = '⏳ Finding something new…';
+  card.classList.add('slot-loading');
+
+  fetch('/api/regenerate-slot', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      destination:  TRIP.destination,
+      day:          dayNum,
+      slot:         slot,
+      interests:    TRIP.interests,
+      budget:       TRIP.budget,
+      travel_style: TRIP.travel_style,
+      group_type:   TRIP.group_type,
+    })
+  })
+  .then(function(r){ return r.json(); })
+  .then(function(data){
+    if (data.error) { btn.textContent = '❌ Try again'; btn.disabled = false; return; }
+    card.querySelector('.slot-place-name').textContent = data.place    || '';
+    card.querySelector('.slot-desc').textContent       = data.activity || '';
+    var tipEl = card.querySelector('.slot-tip');
+    if (tipEl) tipEl.textContent = '💡 ' + (data.tip || '');
+    var img = card.querySelector('img');
+    if (img && data.image) img.src = data.image;
+    btn.textContent = '👎 Try something else';
+    btn.disabled    = false;
+    card.classList.remove('slot-loading');
+    card.classList.add('slot-refreshed');
+    setTimeout(function(){ card.classList.remove('slot-refreshed'); }, 1500);
+  })
+  .catch(function(){
+    btn.textContent = '❌ Try again';
+    btn.disabled    = false;
+    card.classList.remove('slot-loading');
+  });
+}
+
+/* ── Save Trip ───────────────────────────────────── */
+function saveTrip() {
+  var btn = document.getElementById('saveBtn');
+  if (!btn) return;
+  btn.disabled = true;
+  btn.textContent = '💾 Saving…';
+  fetch('/api/save-trip', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      destination:  TRIP.destination,
+      days:         TRIP.days,
+      budget:       TRIP.budget,
+      travel_style: TRIP.travel_style,
+      group_type:   TRIP.group_type,
+      interests:    TRIP.interests,
+      start_date:   TRIP.start_date,
+      accommodation:TRIP.accommodation,
+      itinerary:    TRIP.itinerary,
+      extras:       TRIP.extras,
+    })
+  })
+  .then(function(r){ return r.json(); })
+  .then(function(data){
+    btn.textContent = '✅ Saved!';
+    showToast('Trip saved to your account!');
+  })
+  .catch(function(){
+    btn.textContent = '❌ Failed';
+    btn.disabled = false;
+  });
+}
+
+/* ── Toast ───────────────────────────────────────── */
+function showToast(msg) {
+  var t = document.getElementById('saveToast');
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add('toast-show');
+  setTimeout(function(){ t.classList.remove('toast-show'); }, 3000);
+}
+
+/* ── Export PDF ──────────────────────────────────── */
+function exportPDF() {
+  var now = new Date().toLocaleDateString('en-GB',{ day:'numeric', month:'long', year:'numeric' });
+  fetch('/export-pdf', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      destination:     TRIP.destination,
+      days:            TRIP.days,
+      budget:          TRIP.budget,
+      travel_style:    TRIP.travel_style,
+      group_type:      TRIP.group_type,
+      interests:       TRIP.interests,
+      start_date:      TRIP.start_date,
+      accommodation:   TRIP.accommodation,
+      itinerary:       TRIP.itinerary,
+      destination_tips: TRIP.extras.destination_tips || [],
+      warnings:        TRIP.extras.warnings          || [],
+      budget_breakdown: TRIP.extras.budget_breakdown  || {},
+      packing_list:    TRIP.extras.packing_list       || {},
+      now: now,
+    })
+  })
+  .then(function(r){ return r.text(); })
+  .then(function(html){
+    var win = window.open('', '_blank');
+    if (win) { win.document.write(html); win.document.close(); }
+  });
+}
+
+/* ── Currency Converter ──────────────────────────
+   Fix: seed RATES from Flask template if available,
+   then always call renderCurrency() after DOM ready. */
+var RATES = null;
+{% if exchange_rates and exchange_rates | length > 0 %}
+RATES = {{ exchange_rates | tojson | safe }};
+{% endif %}
+var USER_CURRENCY = '{{ user_currency | default("USD") }}';
+
+function renderCurrency() {
+  var grid   = document.getElementById('currencyGrid');
+  var input  = document.getElementById('usdAmount');
+  if (!grid || !input) return;
+
+  if (!RATES) {
+    grid.innerHTML = '<div class="currency-loading">Fetching rates…</div>';
+    return;
+  }
+
+  var amount     = parseFloat(input.value) || 0;
+  var currencies = ['USD','EUR','GBP','INR','JPY','AUD','CAD','SGD','AED','THB'];
+  var html = '';
+  currencies.forEach(function(c){
+    var rate = RATES[c] != null ? RATES[c] : null;
+    if (rate === null) return;             /* skip unknown currencies */
+    var decimals = (c === 'JPY') ? 0 : 2;
+    var val = (amount * rate).toLocaleString(undefined, { maximumFractionDigits: decimals });
+    var active = (c === USER_CURRENCY) ? ' currency-active' : '';
+    html += '<div class="currency-chip' + active + '">'
+          + '<span class="cur-code">' + c + '</span>'
+          + '<span class="cur-val">'  + val + '</span>'
+          + '</div>';
+  });
+  grid.innerHTML = html || '<div class="currency-loading">No rate data</div>';
+}
+
+function fetchRatesThenRender() {
+  if (RATES) { renderCurrency(); return; }
+  fetch('/api/exchange-rates')
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+      if (data.rates) { RATES = data.rates; }
+      renderCurrency();
+    })
+    .catch(function(){
+      var grid = document.getElementById('currencyGrid');
+      if (grid) grid.innerHTML = '<div class="currency-loading">Rates unavailable</div>';
+    });
+}
+
+/* ── Cost Estimator ──────────────────────────────
+   Fix: calculate inside DOMContentLoaded so the
+   #totalCostUSD element definitely exists.          */
+function calcTotal() {
+  var el = document.getElementById('totalCostUSD');
+  if (!el) return;
+  var tiers = {
+    low:    [200,  20,  15,  5,  10],
+    medium: [400,  80,  40, 15,  30],
+    high:   [700, 200,  80, 30,  60],
+    luxury: [1500, 400, 150, 60, 120]
+  };
+  var tier = '{{ budget | default("medium") }}';
+  var d    = {{ days | default(1) }};
+  var v    = tiers[tier] || tiers.medium;
+  var total = v[0] + (v[1] + v[2] + v[3] + v[4]) * d;
+  el.textContent = '$' + total.toLocaleString() + '+';
+}
+
+/* ── DOMContentLoaded — wire everything up ───────── */
+document.addEventListener('DOMContentLoaded', function(){
+  initMap();
+  fetchRatesThenRender();
+  calcTotal();
+
+  var amtInput = document.getElementById('usdAmount');
+  if (amtInput) amtInput.addEventListener('input', renderCurrency);
+});
+
+{% endif %}
+</script>
+
+
+
+<!-- LEAFLET -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  function showLoading() {
+    document.getElementById('loading').classList.add('active');
+    var msgs = [
+      'Asking Gemini AI for the perfect plan…',
+      'Finding real coordinates on the map…',
+      'Pulling place images from Wikipedia…',
+      'Almost ready — building your itinerary…'
+    ];
+    var i = 0;
+    var sub = document.getElementById('loading-sub');
+    setInterval(function() {
+      i = (i + 1) % msgs.length;
+      sub.textContent = msgs[i];
+    }, 2200);
+  }
+ 
+  {% if itinerary %}
+  (function () {
+    var map = L.map('map');
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors', maxZoom: 18
+    }).addTo(map);
+ 
+    var bounds = [];
+ 
+    {% for day in itinerary %}
+      {% for slot in ['morning', 'afternoon', 'evening'] %}
+        {% set pt = day[slot] %}
+        {% if pt.lat is not none and pt.lon is not none %}
+        (function () {
+          var lat = {{ pt.lat }};
+          var lon = {{ pt.lon }};
+          if (isNaN(lat) || isNaN(lon)) return;
+          var color = '{% if slot == "morning" %}#C8602A{% elif slot == "afternoon" %}#2A6B6B{% else %}#4A4440{% endif %}';
+          var icon = L.divIcon({
+            className: '',
+            html: '<div style="width:30px;height:30px;background:' + color + ';border:2.5px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,0.25)">{{ day.day }}</div>',
+            iconSize: [30, 30], iconAnchor: [15, 15]
+          });
+          L.marker([lat, lon], { icon: icon }).addTo(map)
+            .bindPopup('<strong>Day {{ day.day }} · {{ slot | capitalize }}</strong><br><em>{{ pt.place | e }}</em>');
+          bounds.push([lat, lon]);
+        })();
+        {% endif %}
+      {% endfor %}
+    {% endfor %}
+ 
+    if (bounds.length > 0) {
+      map.fitBounds(bounds, { padding: [40, 40] });
+    } else {
+      map.setView([20, 78], 4);
+    }
+  })();
+  {% endif %}
+</script>
+</body>
+</html>
